@@ -1,0 +1,62 @@
+name: Metro app
+on:
+  push:
+    branches: [metro-app]
+    paths: ['metro-android/**', '.github/workflows/metro-apk.yml']
+permissions:
+  contents: write
+concurrency:
+  group: metro-app
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.10.2' }
+      - name: Build
+        working-directory: metro-android
+        run: |
+          set -o pipefail
+          gradle --no-daemon assembleDebug 2>&1 | tee ../build.txt
+      - name: Put the app, or what went wrong, where a phone can fetch it
+        if: always()
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          gh release view metro-test >/dev/null 2>&1 || gh release create metro-test --prerelease --target metro-app --title "Bucharest metro, test version" --notes "Test version for Android 10 and later. Unofficial."
+          cp metro-android/app/build/outputs/apk/debug/app-debug.apk metro-bucuresti.apk && gh release upload metro-test metro-bucuresti.apk --clobber || true
+          { echo "commit $GITHUB_SHA run $GITHUB_RUN_NUMBER build ${{ job.status }}"; tail -60 build.txt; } > build-report.txt
+          gh release upload metro-test build-report.txt --clobber
+      - uses: actions/upload-artifact@v4
+        with: { name: apk, path: metro-bucuresti.apk }
+  check:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: apk }
+      - name: Let the emulator use the processor
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        continue-on-error: true
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          script: bash metro-android/ci/check.sh
+      - name: Keep the pictures and notes
+        if: always()
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          mkdir -p out && echo "commit $GITHUB_SHA run $GITHUB_RUN_NUMBER" > out/commit.txt
+          (cd out && zip -qr ../check.zip .) && gh release upload metro-test check.zip --clobber
