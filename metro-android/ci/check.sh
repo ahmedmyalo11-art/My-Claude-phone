@@ -11,7 +11,7 @@ if m:
     a=list(map(int,re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',m[-1].group()).groups()));print((a[0]+a[2])//2,(a[1]+a[3])//2)
 P
 }
-press(){ P=$(tap "$1"); echo "press $1 at $P" >> out/log.txt; [ -n "$P" ] && adb shell input tap $P; }
+press(){ tap "$1" >/dev/null; sleep 3; P=$(tap "$1"); [ -z "$P" ] && P="$2"; echo "press $1 at $P" >> out/log.txt; [ -n "$P" ] && adb shell input tap $P; }
 shake(){ E=$((SECONDS+$1)); I=0; while [ $SECONDS -lt $E ]; do I=$((I+1)); if [ $((I%2)) = 0 ]; then S=0.7; else S=-0.7; fi; adb emu sensor set acceleration $S:9.81:$S >/dev/null; sleep .03; done; echo "shaken $1 s, $I times" >> out/log.txt; }
 still(){ adb emu sensor set acceleration 0:9.81:0 >/dev/null; sleep $1; }
 X adb install -g metro-bucuresti.apk
@@ -20,10 +20,10 @@ adb logcat -c; adb shell settings put secure location_mode 3
 adb emu geo fix 26.1138 44.4176 >/dev/null; still 1
 X adb shell am start -W -n $A/.MainActivity
 for i in 1 2 3 4; do adb emu geo fix 26.113$i 44.4176 >/dev/null; sleep 4; done; pic 1-station
-X adb shell am start -n $A/.MainActivity -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "AFI_https://www.google.com/maps/place/AFI+Cotroceni/@44.43,26.05,17z/data=!3d44.4304!4d26.0526"
+X adb shell am start -n $A/.MainActivity -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "AFI,https://www.google.com/maps/place/AFI+Cotroceni/@44.43,26.05,17z/data=!3d44.4304!4d26.0526"
 sleep 4; pic 2-shared
 X adb shell am start -n $A/.MainActivity --es to Izvor; sleep 4; pic 3-route
-press Start; sleep 5; pic 4-guide
+press Start "880 2213"; sleep 5; pic 4-guide
 still 8; adb shell input keyevent KEYCODE_SLEEP; sleep 2
 shake 75; still 14; adb shell input keyevent KEYCODE_WAKEUP; sleep 1; pic 5-locked
 X adb shell dumpsys notification --noredact \| grep -E "android.title=\|android.text="
