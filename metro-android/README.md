@@ -14,4 +14,11 @@ Every push to the branch `metro-app` builds the app and puts it under Releases, 
 
 `data.js` is made by `data/make.py` from the open timetable data of the Bucharest region: platforms, exits, toilets, minutes. The data says it is valid until 5 January 2027, so run it again with a new file then.
 
-Data source: TPBI (Transport Public București-Ilfov), https://gtfs.tpbi.ro. Door sides: Wikipedia (CC BY-SA). Font: Overpass (OFL).
+Data source: TPBI (Transport Public București-Ilfov), https://gtfs.tpbi.ro. Streets next to the M5 exits: © OpenStreetMap contributors (ODbL). Door sides: Wikipedia (CC BY-SA). Font: Overpass (OFL).
+
+## To be confirmed in the stations
+
+- Academia Militară: which street the exits A, B and C lead to.
+- Parc Drumul Taberei: the letters of the exits on the north side and at the tram stop, and where E is.
+- Berceni: Peron 1 towards Pipera, Peron 2 towards Tudor Arghezi.
+- Eroilor (M1, M3) and Nicolae Grigorescu: the side the doors open on.

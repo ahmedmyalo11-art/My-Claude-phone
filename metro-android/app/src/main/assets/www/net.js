@@ -31,11 +31,15 @@ function legs(way){const out=[];for(const n of way){const l=out[out.length-1];if
   /* most M1 trains end at Republica, one stop before Pantelimon */
   if(opt.M1?.includes('Pantelimon')&&!st.includes('Pantelimon')&&st[0]!=='Republica')opt.M1=['Republica','Pantelimon'];
   const line=SERV[l.s][0];return{line,st,trains:[line,...Object.keys(opt).filter(k=>k!==line)].map(k=>({line:k,to:[...new Set(opt[k])]}))}})}
-/* which side the doors open on: L, R or nothing when it is not known */
+/* how a station is built on a line */
 const built=(l,n)=>{const s=SERV.findIndex(([k,st])=>k===l&&st.includes(n));return s<0?'X':BUILT[s][SERV[s][1].indexOf(n)]};
+/* which side the doors open on when the leg reaches a station: L, R or nothing. Where M1 and M3 part it depends on the direction:
+   worked out from the platform numbers and the drawing of the station on a fan wiki, so it is not confirmed */
+const side=(l,n)=>{const b=built(l.line,n);if(b!=='X')return[b==='1'?'':b,true];const p=pos(l.line,l.st),fwd=p.i[1]>p.i[0];return[n==='Eroilor'?(fwd===(l.line==='M1')?'R':'L'):l.line==='M3'&&!fwd?'R':'L',false]};
 const pos=(l,st)=>{const s=SERV.findIndex(([k,all])=>k===l&&st.every(n=>all.includes(n)));return s<0?null:{s,i:st.map(n=>SERV[s][1].indexOf(n))}};
 /* the platform for a leg of the trip: how the station is built there, and the number for each train that will do */
-const peron=l=>{const no={};for(const t of l.trains){const p=pos(t.line,l.st),n=p&&DB.PF[p.s][p.i[1]>p.i[0]?0:1][p.i[0]];if(n>0)(no[n]??=[]).push(t.line)}return{kind:built(l.line,l.st[0]),no}};
+/* Berceni has no number in the data; 1 towards Pipera and 2 towards Tudor Arghezi is the rule of the rest of the line */
+const peron=l=>{const no={};for(const t of l.trains){const p=pos(t.line,l.st),n=p&&(l.st[0]==='Berceni'?(p.i[1]>p.i[0]?1:2):DB.PF[p.s][p.i[1]>p.i[0]?0:1][p.i[0]]);if(n>0)(no[n]??=[]).push(t.line)}return{kind:built(l.line,l.st[0]),no,sure:l.st[0]!=='Berceni'}};
 /* minutes on the train from the station with number k of the leg to its end, and seconds of running to each next station */
 const mins=(l,k=0)=>{const p=pos(l.line,l.st);let m=0;for(let q=k;q<l.st.length-1;q++)m+=DB.MIN[p.s][Math.min(p.i[q],p.i[q+1])];return m};
 const secs=l=>{const p=pos(l.line,l.st);return l.st.map((_,q)=>q<l.st.length-1?DB.SEC[p.s][Math.min(p.i[q],p.i[q+1])]:100)};
@@ -47,7 +51,7 @@ const km=(a,b)=>Math.hypot((a[0]-b[0])*111.2,(a[1]-b[1])*79.4);
 const SPOTS={};for(const p in DB.EXITS)SPOTS[p]=[...DB.AT[p],...Object.values(DB.EXITS[p]).flat().map(e=>[e[0],e[1]])];
 const near=(lat,lon,n=3)=>Object.keys(SPOTS).map(p=>[p,Math.min(...SPOTS[p].map(q=>km(q,[lat,lon])))]).sort((a,b)=>a[1]-b[1]).slice(0,n);
 /* the exits of a station: letter, where it leads, lift, escalator, position; and the best one for a point in the street */
-const exits=p=>Object.entries(DB.EXITS[p]||{}).map(([x,w])=>({x,to:[...new Set(w.flatMap(e=>e[2].split(' / ')).filter(Boolean))].join(', '),lift:w.some(e=>e[3].includes('l')),esc:w.some(e=>e[3].includes('e')),at:[w[0][0],w[0][1]],w}));
+const exits=p=>Object.entries(DB.EXITS[p]||{}).map(([x,w])=>({x,to:[...new Set(w.flatMap(e=>e[2].split(' / ')).filter(Boolean))].join(', '),lift:w.some(e=>e[3].includes('l')),esc:w.some(e=>e[3].includes('e')),side:'ns'.split('').find(k=>w.every(e=>e[3].includes(k))),sure:!w.some(e=>e[3].includes('?')),bus:DB.BUS[p]?.[x]||'',at:[w[0][0],w[0][1]],w})).sort((a,b)=>(a.x==='?')-(b.x==='?'));
 const exit=(p,q)=>exits(p).map(e=>({...e,km:Math.min(...e.w.map(w=>km(w,q)))})).sort((a,b)=>a.km-b.km)[0];
 /* names that people look for instead of a station. The last one was read in Google Maps. */
 const LAND=Object.keys(DB.EXITS).flatMap(p=>exits(p).flatMap(e=>e.w.flatMap(w=>w[2].split(' / ').filter(Boolean).map(n=>({name:n,p,x:e.x,lat:w[0],lon:w[1]}))))).filter((l,i,a)=>a.findIndex(m=>m.name===l.name&&m.p===l.p&&m.x===l.x)===i);
@@ -57,5 +61,5 @@ const LAND=Object.keys(DB.EXITS).flatMap(p=>exits(p).flatMap(e=>e.w.flatMap(w=>w
 const foot=d=>d*1.25/4.8*60;
 const door=(a,b)=>{const ends=x=>typeof x==='string'?[[x,0]]:near(x[0],x[1],5);let best=null;for(const[p,d]of ends(a))for(const[q,e]of ends(b)){if(p===q)continue;const r=route(p,q),t=foot(d)+foot(e)+6+total(r);if(!best||t<best.min)best={from:p,to:q,min:t,walk:e,before:d}}return best};
 const PLACES={};SERV.forEach(([l,st])=>{const g=PLACES[l]??=[];st.forEach(n=>{const p=place(n);if(!g.includes(p))g.push(p)})});
-return{LINES,SERV,PLACES,GEO,SPOTS,LAND,WC:new Set(DB.WC),km,near,place,route,door,built,peron,mins,secs,total,exits,exit}})();
+return{LINES,SERV,PLACES,GEO,SPOTS,LAND,WC:new Set(DB.WC),km,near,place,route,door,built,side,peron,mins,secs,total,exits,exit}})();
 if(typeof module!=='undefined')module.exports=NET;

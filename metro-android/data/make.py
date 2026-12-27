@@ -65,14 +65,47 @@ for s in S.values():
     if 'Park & Ride' in n: e[-1][2] += ' / Park & Ride'
     if not s['stop_desc']: nodesc += 1
 assert set(exits) == known, known ^ set(exits)
+# ---- streets that the data leaves out, read on OpenStreetMap on 28 Dec 2026 at the position of each exit.
+# n s: the side of the boulevard. ?: the position in the data and on the map do not agree, so somebody has to look at the sign.
+DT = 'Bd. Drumul Taberei'
+STREET = {
+ 'Academia Militară': {'A': ('Șoseaua Panduri / Str. Răzoare', '?'), 'B': ('Șoseaua Panduri / Str. Dr. Bagdasar', '?'), 'C': ('Șoseaua Panduri', '?'), 'D': ('Piața Danny Huwé / Str. Progresului', '')},
+ 'Orizont': {'A': (DT + ' / Intrarea Drumul Taberei', 'n'), 'B': (DT, 's'), 'C': ('Bd. General Paul Teodorescu / ' + DT, 'n')},
+ 'Favorit': {'A': (DT, 'n'), 'B': ('Aleea Haiducului / ' + DT, 's'), 'C': ('Str. Sibiu / ' + DT, 's'), 'D': ('Str. Sibiu / ' + DT, 's'), 'E': ('Piațeta Favorit', 'n'), 'F': ('Str. Sibiu / ' + DT, 'n')},
+ 'Tudor Vladimirescu': {'A': (DT, 'n'), 'B': (DT + ' / Str. Obcina Mare', 's'), 'C': (DT + ' / Str. Tincani', 's'), 'D': ('Str. Pravăț / ' + DT, 'n')},
+ 'Parc Drumul Taberei': {'C': ('Parcul Drumul Taberei', 's'), 'D': ('Parcul Drumul Taberei', 's'), 'E': (DT, '?')},
+ 'Romancierilor': {'A': ('Parcul Romancierilor / Str. Romancierilor', 'n'), 'B': (DT, 's'), 'C': ('Str. Cetatea Histria', 's'), 'D': (DT, 'n')},
+ 'Constantin Brâncuși': {'A': (DT + ' / Aleea Băiuț', ''), 'B': (DT + ' / Aleea Topoloveni', ''), 'C': ('Str. Târgu Neamț', ''), 'D': (DT, '')},
+ 'Râul Doamnei': {'A': (DT, 's'), 'B': (DT, 'n'), 'C': ('Aleea Vlăsiei / ' + DT, 's'), 'D': ('Str. Valea lui Mihai / Str. Râul Doamnei', ''), 'E': ('Str. Râul Doamnei / Aleea Callatis', '')},
+ 'Valea Ialomiței': {'A': ('Aleea Dealul Măcinului / Str. Valea Ialomiței', 'n'), 'B': ('Str. Valea Ialomiței', 's'), 'C': ('Aleea Parva / Str. Valea Ialomiței', 's'), 'D': ('Str. Valea Oltului', ''), 'E': ('Str. Valea Ialomiței / Aleea Zvoriștea', 'n')},
+ 'Eroilor': {'D': ('Piața Operei / Bd. Eroii Sanitari', ''), 'E': ('Bd. Eroilor / Bd. Eroii Sanitari', '')}}
+for p, g in STREET.items():
+    for x, (d, f) in g.items():
+        for e in exits[p][x]:
+            assert not e[2], (p, x, e); e[2] = d; e[3] += f
+# five more ways up are on the map there but not in the data: their letters are not known
+exits['Parc Drumul Taberei']['?'] = [[44.42257, 26.03507, 'Piața Drumul Taberei', '?'], [44.42251, 26.03438, 'Str. Brașov', '?'], [44.42251, 26.03454, 'Str. Brașov', '?'], [44.42246, 26.03367, DT, '?'], [44.42244, 26.03193, DT, '?']]
+assert not [1 for g in exits.values() for w in g.values() for e in w if not e[2]]
+# ---- buses, trolleybuses and trams that stop within 80 m of an exit
+other = {r['route_id']: r['route_short_name'] for r in R('routes.txt') if r['agency_id'] != '2'}
+trip = {t['trip_id']: other[t['route_id']] for t in R('trips.txt') if t['route_id'] in other}
+at_stop = collections.defaultdict(set)
+for r in R('stop_times.txt'):
+    if r['trip_id'] in trip: at_stop[r['stop_id']].add(trip[r['trip_id']])
+stops = [(pt(S[k]), v) for k, v in at_stop.items()]
+bus = {}
+for p, g in exits.items():
+    for x, w in g.items():
+        l = {n for e in w for q, v in stops if km(q, e) < .08 for n in v if re.fullmatch(r'\d+', n)}
+        if l: bus.setdefault(p, {})[x] = ' '.join(sorted(l, key=int))
 wc = sorted({place(S[r['stop_id']]['stop_name']) for r in R('stop_amenities.txt') if r['amenity_type'] == 'restrooms' and r['amenity_status'] == '1'})
 cal = next(R('calendar.txt'))
 js = lambda x: json.dumps(x, ensure_ascii=False, separators=(',', ':'))
-out = ['/* Made by make.py from the open data of TPBI, Transport Public București-Ilfov (gtfs.tpbi.ro), timetable from %s to %s.' % (cal['start_date'], cal['end_date']),
+out = ['/* Made by make.py from the open data of TPBI, Transport Public București-Ilfov (gtfs.tpbi.ro), timetable from %s to %s,\n   and streets of M5 from OpenStreetMap (ODbL).' % (cal['start_date'], cal['end_date']),
  '   PF: the platform number in each direction, one digit per station in the order of net.js, 0 where the data has none.',
  '   MIN: minutes from one station to the next with the stop. SEC: seconds the train runs.',
- '   EXITS: for each exit letter its ways up: latitude, longitude, where it leads, l lift, e escalator. AT: the platforms. */',
- f'const DATA={{PF:{js(PF)},', f'MIN:{js(MIN)},', f'SEC:{js(SEC)},', f'WC:{js(wc)},', f'AT:{js(dict(sorted(at.items())))},', 'EXITS:{' + ',\n'.join(js(p) + ':' + js(dict(sorted(e.items()))) for p, e in sorted(exits.items())) + '}};', "if(typeof module!=='undefined')module.exports=DATA;"]
+ '   EXITS: for each exit letter its ways up: latitude, longitude, where it leads, l lift, e escalator, n s north or south side, ? to be confirmed. BUS: city lines that stop within 80 m. AT: the platforms. */',
+ f'const DATA={{PF:{js(PF)},', f'MIN:{js(MIN)},', f'SEC:{js(SEC)},', f'WC:{js(wc)},', f'BUS:{js(dict(sorted(bus.items())))},', f'AT:{js(dict(sorted(at.items())))},', 'EXITS:{' + ',\n'.join(js(p) + ':' + js(dict(sorted(e.items()))) for p, e in sorted(exits.items())) + '}};', "if(typeof module!=='undefined')module.exports=DATA;"]
 open(OUT, 'w').write('\n'.join(out) + '\n')
 print('stations', len(exits), 'exits', sum(len(e) for e in exits.values()), 'ways up', sum(len(x) for e in exits.values() for x in e.values()), 'without a street', nodesc)
 for (l, a), pf, mi, se in zip(NET['SERV'], PF, MIN, SEC): print(l, pf, 'total', round(sum(mi), 1), 'min', 'SEC', se)
