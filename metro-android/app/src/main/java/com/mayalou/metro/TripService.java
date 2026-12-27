@@ -43,7 +43,7 @@ public final class TripService extends Service implements SensorEventListener, S
     private final Handler h = new Handler(Looper.getMainLooper());
     private final Runnable second = this::second;
     private Trip trip;
-    private String id = "", from = "", to = "", shown = "";
+    private String id = "", from = "", to = "", shown = "", exit = "";
     private Words w = new Words("en");
     private Store store;
     private Places places;
@@ -91,7 +91,7 @@ public final class TripService extends Service implements SensorEventListener, S
 
     private void begin(JSONObject o, int leg, int idx) throws JSONException {
         flush();
-        id = o.getString("id"); from = o.getString("from"); to = o.getString("to");
+        id = o.getString("id"); from = o.getString("from"); to = o.getString("to"); exit = o.optString("exit");
         w = new Words(o.optString("lang"));
         JSONArray a = o.getJSONArray("legs");
         Trip.Leg[] legs = new Trip.Leg[a.length()];
@@ -163,7 +163,7 @@ public final class TripService extends Service implements SensorEventListener, S
             case "soon": alert(w.soon(p), l.door); break;
             case "near": alert(w.near(p), l.door); break;
             case "change": alert(w.now(p), w.change(trip.legs[trip.leg + 1].run) + ". " + trip.legs[trip.leg + 1].plat); break;
-            case "arrived": alert(w.now(p), w.done()); sense.start(true); break;
+            case "arrived": alert(w.now(p), exit.isEmpty() ? w.done() : exit); sense.start(true); break;
             case "still": alert(w.still(), w.stillMore(p)); tell("{\"t\":\"still\"}"); break;
             case "fixed": tell(json("fixed", p)); break;
             case "off": alert(w.off(p), w.offMore()); tell(json("off", p)); break;
@@ -211,7 +211,7 @@ public final class TripService extends Service implements SensorEventListener, S
         String want = trip.cur().pl[trip.cur().last()];
         // back in the street at the right station: the count was right all the way, so what was heard at each station can be believed.
         // A position from before the trip may still be repeated for a while, so another station proves nothing.
-        if (trip.done && n.m < 450 && n.p.equals(want)) {
+        if (trip.done && n.m < 300 && n.p.equals(want)) {
             note("= proof " + n.p);
             radio.learn(visits);
             store.radio(radio);
@@ -252,7 +252,7 @@ public final class TripService extends Service implements SensorEventListener, S
         Ride r = trip.ride;
         int n = trip.left();
         String a, b, dest = l.st[l.last()], after = trip.lastLeg() ? "" : ". " + w.change(trip.legs[trip.leg + 1].run);
-        if (trip.done) { a = w.now(dest); b = w.done(); }
+        if (trip.done) { a = w.now(dest); b = exit.isEmpty() ? w.done() : exit; }
         else if (n == 0) { a = w.now(dest); b = w.change(trip.legs[trip.leg + 1].run) + ". " + trip.legs[trip.leg + 1].plat; }
         else if (r.idx == 0 && !trip.moving()) { a = w.take(l.run); b = w.at(l.st[0]) + ". " + l.plat; }
         else if (r.held) { a = w.held(l.st[r.idx + 1]); b = w.left(n, dest) + after; }

@@ -27,8 +27,8 @@ final class Store {
     Places places() {
         Places x = new Places();
         try {
-            JSONObject o = new JSONObject(p.getString("geo", "{}"));
-            for (Iterator<String> i = o.keys(); i.hasNext(); ) { String k = i.next(); x.add(k, o.getJSONArray(k).getDouble(0), o.getJSONArray(k).getDouble(1)); }
+            JSONObject o = new JSONObject(p.getString("spots", "{}"));
+            for (Iterator<String> i = o.keys(); i.hasNext(); ) { String k = i.next(); org.json.JSONArray a = o.getJSONArray(k); for (int j = 0; j < a.length(); j++) x.add(k, a.getJSONArray(j).getDouble(0), a.getJSONArray(j).getDouble(1)); }
         } catch (JSONException e) { /* the page has not said yet */ }
         return x;
     }

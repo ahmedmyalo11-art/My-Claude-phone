@@ -3,7 +3,7 @@ package com.mayalou.metro;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Where the stations are. */
+/** Where the stations are: every platform and every way up to the street. */
 final class Places {
     static final class Near { String p; double m; Near(String p, double m) { this.p = p; this.m = m; } }
     private final List<String> names = new ArrayList<>();

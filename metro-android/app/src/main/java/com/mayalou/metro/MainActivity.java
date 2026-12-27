@@ -189,7 +189,7 @@ public final class MainActivity extends Activity implements Sense.On {
                 find();
             });
         }
-        @JavascriptInterface public void geo(String json) { store.p.edit().putString("geo", json).apply(); runOnUiThread(() -> places = store.places()); }
+        @JavascriptInterface public void geo(String json) { store.p.edit().putString("spots", json).apply(); runOnUiThread(() -> places = store.places()); }
         @JavascriptInterface public String perm() {
             try { return new JSONObject().put("ok", Sense.allowed(MainActivity.this)).put("on", getSystemService(LocationManager.class).isLocationEnabled()).toString(); } catch (JSONException e) { return "{}"; }
         }

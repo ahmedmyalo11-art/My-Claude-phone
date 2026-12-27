@@ -12,4 +12,6 @@ Trips stay on the phone, unless the traveller sends the test file. `test.keystor
 
 Every push to the branch `metro-app` builds the app and puts it under Releases, `metro-test`.
 
-Station names, order and door sides: Wikipedia (CC BY-SA). Font: Overpass (OFL).
+`data.js` is made by `data/make.py` from the open timetable data of the Bucharest region: platforms, exits, toilets, minutes. The data says it is valid until 5 January 2027, so run it again with a new file then.
+
+Data source: TPBI (Transport Public București-Ilfov), https://gtfs.tpbi.ro. Door sides: Wikipedia (CC BY-SA). Font: Overpass (OFL).
