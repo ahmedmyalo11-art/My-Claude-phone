@@ -209,11 +209,12 @@ public final class TripService extends Service implements SensorEventListener, S
         note(String.format(Locale.US, "@ %s %.5f %.5f %.0f", l.getProvider(), l.getLatitude(), l.getLongitude(), l.getAccuracy()));
         if (n == null || l.getAccuracy() > 80) return;
         String want = trip.cur().pl[trip.cur().last()];
-        if (trip.done && n.m < 450) {
-            boolean right = n.p.equals(want);
-            note("= proof " + right + " " + n.p);
-            if (right) { radio.learn(visits); store.radio(radio); }
-            visits.clear();
+        // back in the street at the right station: the count was right all the way, so what was heard at each station can be believed.
+        // A position from before the trip may still be repeated for a while, so another station proves nothing.
+        if (trip.done && n.m < 450 && n.p.equals(want)) {
+            note("= proof " + n.p);
+            radio.learn(visits);
+            store.radio(radio);
             end();
         } else if (!trip.done && n.m < 200 && "gps".equals(l.getProvider())) trip.seen(n.p);
     }

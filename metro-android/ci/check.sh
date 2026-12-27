@@ -20,7 +20,7 @@ adb logcat -c; adb shell settings put secure location_mode 3
 adb emu geo fix 26.1138 44.4176 >/dev/null; still 1
 X adb shell am start -W -n $A/.MainActivity
 for i in 1 2 3 4; do adb emu geo fix 26.113$i 44.4176 >/dev/null; sleep 4; done; pic 1-station
-X adb shell am start -n $A/.MainActivity -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "AFI,https://www.google.com/maps/place/AFI+Cotroceni/@44.43,26.05,17z/data=!3d44.4304!4d26.0526"
+X adb shell am start -n $A/.MainActivity -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "https://www.google.com/maps/place/AFI+Cotroceni/@44.43,26.05,17z/data=!3d44.4304!4d26.0526"
 sleep 4; pic 2-shared
 X adb shell am start -n $A/.MainActivity --es to Izvor; sleep 4; pic 3-route
 press Start "880 2213"; sleep 5; pic 4-guide
@@ -32,7 +32,7 @@ X adb shell dumpsys notification --noredact \| grep -E "android.title=\|android.
 shake 32; still 12; pic 7-arrived-locked
 X adb shell dumpsys notification --noredact \| grep -E "android.title=\|android.text="
 adb shell input keyevent KEYCODE_WAKEUP; adb shell wm dismiss-keyguard; sleep 2; X adb shell am start -n $A/.MainActivity; sleep 3; pic 8-arrived
-adb emu geo fix 26.0899 44.4329 >/dev/null; sleep 12; pic 9-after
+adb emu geo fix 26.0899 44.4329 >/dev/null; sleep 15; pic 9-after
 adb shell "run-as $A sh -c 'cat files/trips/*'" > out/trip.txt
 adb shell "run-as $A cat shared_prefs/metro.xml" | head -c 3000 > out/prefs.txt
 adb logcat -d -v time | grep -E "AndroidRuntime|FATAL|$A|chromium|ForegroundService" | tail -150 > out/logcat.txt
