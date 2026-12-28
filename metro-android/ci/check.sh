@@ -17,6 +17,8 @@ still(){ adb emu sensor set acceleration 0:9.81:0 >/dev/null; sleep $1; }
 X adb install -g metro-bucuresti.apk
 X adb shell dumpsys package com.google.android.webview \| grep versionName
 adb logcat -c; adb shell settings put secure location_mode 3
+# the emulator's own home screen sometimes hangs and its dialog covers the app
+adb shell settings put global hide_error_dialogs 1; sleep 20; P=$(tap "Close app"); [ -n "$P" ] && { echo "closed a system dialog at $P" >> out/log.txt; adb shell input tap $P; sleep 3; }
 adb emu geo fix 26.1138 44.4176 >/dev/null; still 1
 X adb shell am start -W -n $A/.MainActivity
 for i in 1 2 3 4; do adb emu geo fix 26.113$i 44.4176 >/dev/null; sleep 4; done; pic 1-station
