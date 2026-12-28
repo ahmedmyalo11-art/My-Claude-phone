@@ -6,6 +6,10 @@ import android.content.SharedPreferences;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.io.BufferedInputStream;
+import java.io.BufferedOutputStream;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -16,12 +20,13 @@ import java.util.Iterator;
 /** What stays on the phone between visits. */
 final class Store {
     final SharedPreferences p;
-    private final File trips;
+    private final File trips, voices;
 
     Store(Context c) {
         p = c.getSharedPreferences("metro", Context.MODE_PRIVATE);
         trips = new File(c.getFilesDir(), "trips");
         trips.mkdirs();
+        voices = new File(c.getFilesDir(), "voices.bin");
     }
 
     Places places() {
@@ -35,6 +40,20 @@ final class Store {
 
     Radio radio() { Radio r = new Radio(); r.load(p.getString("radio", "")); return r; }
     void radio(Radio r) { p.edit().putString("radio", r.save()).apply(); }
+
+    boolean ear() { return p.getBoolean("ear", false); }
+
+    Voices voices() {
+        Voices v = new Voices();
+        if (voices.exists()) try (DataInputStream i = new DataInputStream(new BufferedInputStream(new FileInputStream(voices)))) { v.load(i); } catch (IOException e) { return new Voices(); }
+        return v;
+    }
+
+    void voices(Voices v) {
+        File n = new File(voices.getPath() + ".new");
+        try (DataOutputStream o = new DataOutputStream(new BufferedOutputStream(new FileOutputStream(n)))) { v.save(o); } catch (IOException e) { return; }
+        if (n.renameTo(voices)) p.edit().putInt("voices", v.known.size()).apply();
+    }
 
     /** the notes of one test trip; the twenty newest are kept */
     File newTrip() {

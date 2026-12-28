@@ -18,6 +18,8 @@ final class Words {
     String still() { return w("The train is moving again", "Trenul a pornit din nou"); }
     String stillMore(String p) { return w("If you have not reached " + p + " yet, get off at the next stop", "Dacă nu ai ajuns la " + p + ", coboară la următoarea"); }
     String off(String p) { return w("Wrong way: this is ", "Direcție greșită: aici e ") + p; }
+    String wrong(String p) { return w("Wrong train: its next stop is ", "Alt tren: următoarea lui stație e ") + p; }
+    String learning() { return w("Learning the announcements you heard", "Învăț anunțurile auzite"); }
     String offMore() { return w("Open the app for a new route from here", "Deschide aplicația pentru un traseu nou de aici"); }
     String held(String p) { return w("Stopped before ", "Oprit înainte de ") + p; }
     String here(String p) { return w("You are at ", "Ești la ") + p; }

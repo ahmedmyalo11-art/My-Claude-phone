@@ -62,6 +62,14 @@ public final class TripService extends Service implements SensorEventListener, S
     // half-second averages for the notes: shaking, magnetic field, air pressure
     private double sm1, mag, hpa;
     private int n1, nm1, ticks;
+    // the microphone, when the traveller wants it
+    private Ear ear;
+    private Voices voices;
+    private boolean up, learning;
+    /** next station, and what was heard when the train left for it: since the last proof, and proved */
+    private final Map<String, byte[][]> clips = new java.util.LinkedHashMap<>(), good = new java.util.LinkedHashMap<>();
+    private String heardP = "";
+    private double heardAt;
 
     @Override public void onCreate() {
         now = this;
@@ -105,7 +113,11 @@ public final class TripService extends Service implements SensorEventListener, S
         }
         trip = new Trip(legs, leg, idx, this::event);
         visits.clear();
+        clips.clear();
+        good.clear();
+        heardP = "";
         shown = "";
+        up = false;
         NotificationChannel q = new NotificationChannel("trip", w.trip(), NotificationManager.IMPORTANCE_LOW), s = new NotificationChannel("alert", w.alerts(), NotificationManager.IMPORTANCE_HIGH);
         s.enableVibration(true);
         s.setVibrationPattern(new long[]{0, 600, 200, 600, 200, 600});
@@ -125,6 +137,7 @@ public final class TripService extends Service implements SensorEventListener, S
         file = store.newTrip();
         note("trip " + new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US).format(new java.util.Date()) + " " + Build.MODEL + " android " + Build.VERSION.SDK_INT + " " + from + " > " + to + " known " + radio.places());
         for (Trip.Leg l : legs) note("leg " + l.run + ": " + String.join(", ", l.st));
+        ear(store.ear());
         h.removeCallbacks(second);
         second();
     }
@@ -155,8 +168,51 @@ public final class TripService extends Service implements SensorEventListener, S
     private static double size(double x, double y, double z) { return Math.sqrt(x * x + y * y + z * z); }
     private void shake(double m, double t) { if (trip == null) return; sm1 += m; n1++; trip.move(all, m, t); }
 
+    /** the microphone on or off; it can only be switched on while the app is on the screen */
+    void ear(boolean want) {
+        if (ear != null) { ear.close(); ear = null; note("ear off"); }
+        if (!want || trip == null || !Ear.allowed(this)) return;
+        up = false;
+        shown = "";
+        show();
+        if (voices == null) voices = store.voices();
+        ear = new Ear(voices, x -> h.post(() -> heard(x)));
+        ear.start();
+        note("ear on, knows " + voices.known.size() + ", waiting " + voices.once.size());
+    }
+
+    private void heard(Voices.Heard x) {
+        if (trip == null) return;
+        boolean again = x.p.equals(heardP) && trip.at - heardAt < 90;
+        if (again) return;
+        note(String.format(Locale.US, "? %s %.2f %.2f%s", x.p, x.v, x.other, x.sure() ? " sure" : ""));
+        if (!x.sure()) return;
+        heardP = x.p;
+        heardAt = trip.at;
+        trip.heard(x.p);
+    }
+
+    /** the train has left: a few seconds later, keep the picture of what was heard around it */
+    private void clip() {
+        if (ear == null || trip.ride.idx >= trip.cur().last()) return;
+        String p = trip.cur().pl[trip.ride.idx + 1];
+        Ear e = ear;
+        h.postDelayed(() -> e.last(50, c -> h.post(() -> {
+            if (trip == null || c.length < 500) return;
+            clips.put(p, c);
+            note("# " + p + " " + pack(c));
+        })), 8000);
+    }
+
+    private static String pack(byte[][] c) {
+        java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
+        try (java.util.zip.DeflaterOutputStream d = new java.util.zip.DeflaterOutputStream(o)) { for (byte[] r : c) d.write(r); } catch (java.io.IOException e) { return ""; }
+        return android.util.Base64.encodeToString(o.toByteArray(), android.util.Base64.NO_WRAP);
+    }
+
     /** something happened on the way */
     private void event(String k, String p) {
+        if (k.equals("go")) clip();
         note("= " + k + " " + p + String.format(Locale.US, " limit %.2f", trip.ride.limit));
         Trip.Leg l = trip.cur();
         switch (k) {
@@ -166,6 +222,8 @@ public final class TripService extends Service implements SensorEventListener, S
             case "arrived": alert(w.now(p), exit.isEmpty() ? w.done() : exit); sense.start(true); break;
             case "still": alert(w.still(), w.stillMore(p)); tell("{\"t\":\"still\"}"); break;
             case "fixed": tell(json("fixed", p)); break;
+            case "heard": tell(json("heard", p)); break;
+            case "wrong": alert(w.wrong(p), w.offMore()); tell(json("wrong", p)); break;
             case "off": alert(w.off(p), w.offMore()); tell(json("off", p)); break;
             default:
         }
@@ -181,7 +239,7 @@ public final class TripService extends Service implements SensorEventListener, S
         if (n1 > 0) log.append(String.format(Locale.US, "%.0f %.2f %.1f %.2f\n", at(), sm1 / n1, nm1 > 0 ? mag / nm1 : 0, hpa));
         sm1 = mag = 0; n1 = nm1 = 0;
         // underground the satellites only cost battery
-        if (++ticks % 30 == 0) flush();
+        if (++ticks % 30 == 0) { if (ear != null) { note("ear " + ear.peak + " " + ear.trouble); ear.peak = 0; } flush(); }
         if (trip.begun && !trip.done && ticks % 60 == 1) sense.start(false);
         // one look at the Wi-Fi at each station, a few seconds after the train has stopped
         if (!trip.moving() && trip.begun && trip.stopAt > 0 && wifiFor != trip.stopAt && t - trip.stopAt > 1) { wifiFor = trip.stopAt; sense.lookAtWifi(); }
@@ -215,6 +273,7 @@ public final class TripService extends Service implements SensorEventListener, S
             note("= proof " + n.p);
             radio.learn(visits);
             store.radio(radio);
+            good.putAll(clips);
             end();
         } else if (!trip.done && n.m < 200 && "gps".equals(l.getProvider())) trip.seen(n.p);
     }
@@ -224,8 +283,9 @@ public final class TripService extends Service implements SensorEventListener, S
         if (trip == null || leg >= trip.legs.length || idx >= trip.legs[leg].st.length) return;
         boolean right = leg == trip.leg && (idx == trip.ride.idx || trip.moving() && idx == trip.ride.idx + 1);
         note("= tap " + trip.legs[leg].st[idx] + " " + (right ? "right" : "was at " + trip.cur().st[trip.ride.idx]));
-        if (right) { radio.learn(visits); store.radio(radio); }
+        if (right) { radio.learn(visits); store.radio(radio); good.putAll(clips); }
         visits.clear();
+        clips.clear();
         trip.set(leg, idx);
         show();
         send();
@@ -283,9 +343,12 @@ public final class TripService extends Service implements SensorEventListener, S
     }
 
     private void foreground(Notification n) {
-        int type = Sense.allowed(this) ? ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION : 0;
+        if (up) { nm.notify(TRIP, n); return; }
+        int place = Sense.allowed(this) ? ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION : 0, mic = Build.VERSION.SDK_INT >= 30 && store.ear() && Ear.allowed(this) ? ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE : 0;
+        up = true;
+        if (mic != 0) try { startForeground(TRIP, n, place | mic); return; } catch (RuntimeException e) { note("no microphone in the background: " + e); }
         try {
-            if (type != 0) startForeground(TRIP, n, type);
+            if (place != 0) startForeground(TRIP, n, place);
             else plain(n);
         } catch (RuntimeException e) { try { plain(n); } catch (RuntimeException x) { stopSelf(); } }
     }
@@ -301,16 +364,29 @@ public final class TripService extends Service implements SensorEventListener, S
     private void end() {
         if (trip != null) note("= end");
         flush();
+        if (ear != null) { ear.close(); ear = null; }
         trip = null;
         state = "";
         store.p.edit().remove("trip").apply();
+        sm.unregisterListener(this);
+        sense.stop();
         tell("{\"t\":\"end\"}");
-        stopForeground(STOP_FOREGROUND_REMOVE);
-        stopSelf();
+        if (learning) return;
+        if (good.isEmpty() || voices == null) { quit(); return; }
+        // comparing the announcements takes some seconds, away from the main thread
+        learning = true;
+        if (up) nm.notify(TRIP, note(w.learning(), "", 0, 0));
+        Map<String, byte[][]> g = new java.util.LinkedHashMap<>(good);
+        good.clear();
+        Voices v = voices;
+        new Thread(() -> { v.learn(g); store.voices(v); h.post(() -> { learning = false; if (trip == null) quit(); }); }, "learn").start();
     }
+
+    private void quit() { stopForeground(STOP_FOREGROUND_REMOVE); stopSelf(); }
 
     @Override public void onDestroy() {
         flush();
+        if (ear != null) ear.close();
         h.removeCallbacksAndMessages(null);
         sm.unregisterListener(this);
         sense.stop();

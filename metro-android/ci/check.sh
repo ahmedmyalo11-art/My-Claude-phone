@@ -15,6 +15,8 @@ press(){ tap "$1" >/dev/null; sleep 3; P=$(tap "$1"); [ -z "$P" ] && P="$2"; ech
 shake(){ E=$((SECONDS+$1)); I=0; while [ $SECONDS -lt $E ]; do I=$((I+1)); if [ $((I%2)) = 0 ]; then S=0.7; else S=-0.7; fi; adb emu sensor set acceleration $S:9.81:$S >/dev/null; sleep .03; done; echo "shaken $1 s, $I times" >> out/log.txt; }
 still(){ adb emu sensor set acceleration 0:9.81:0 >/dev/null; sleep $1; }
 X adb install -g metro-bucuresti.apk
+# listening to the train switched on, as if by the traveller
+adb shell "run-as $A sh -c 'mkdir -p shared_prefs; echo \"<map><boolean name=\\\"ear\\\" value=\\\"true\\\"/></map>\" > shared_prefs/metro.xml; cat shared_prefs/metro.xml'" >> out/log.txt 2>&1
 X adb shell dumpsys package com.google.android.webview \| grep versionName
 adb logcat -c; adb shell settings put secure location_mode 3
 # the emulator's own home screen sometimes hangs and its dialog covers the app
@@ -31,11 +33,13 @@ shake 75; still 14; adb shell input keyevent KEYCODE_WAKEUP; sleep 1; pic 5-lock
 X adb shell dumpsys notification --noredact \| grep -E "android.title=\|android.text="
 adb shell input keyevent KEYCODE_SLEEP; shake 45; adb shell input keyevent KEYCODE_WAKEUP; sleep 1; pic 6-soon
 X adb shell dumpsys notification --noredact \| grep -E "android.title=\|android.text="
+X adb shell dumpsys activity services $A \| grep -E "isForeground\|types="
 shake 32; still 12; pic 7-arrived-locked
 X adb shell dumpsys notification --noredact \| grep -E "android.title=\|android.text="
 adb shell input keyevent KEYCODE_WAKEUP; adb shell wm dismiss-keyguard; sleep 2; X adb shell am start -n $A/.MainActivity; sleep 3; pic 8-arrived
 adb emu geo fix 26.0899 44.4329 >/dev/null; sleep 15; pic 9-after
 adb shell "run-as $A sh -c 'cat files/trips/*'" > out/trip.txt
+X adb shell run-as $A ls -l files
 adb shell "run-as $A cat shared_prefs/metro.xml" | head -c 3000 > out/prefs.txt
 adb logcat -d -v time | grep -E "AndroidRuntime|FATAL|$A|chromium|ForegroundService" | tail -150 > out/logcat.txt
 true

@@ -16,7 +16,7 @@ final class Trip {
         }
     }
 
-    /** go, station, clock, held, false, soon, near, change, arrived, still, next, fixed, off */
+    /** go, station, clock, held, false, soon, near, change, arrived, still, next, fixed, off, heard, wrong */
     interface On { void event(String kind, String place); }
 
     final Leg[] legs;
@@ -127,6 +127,7 @@ final class Trip {
         odd = "";
         if (k >= 0) {
             boolean m = moving();
+            if (k < i) soon = near = false;
             ride.fix(m && k > i ? k - 1 : k, m);
             if (!m) stopAt = at;
             on.event("fixed", cur().st[ride.idx]);
@@ -141,5 +142,31 @@ final class Trip {
             return;
         }
         if (!p.equals(offSaid)) { offSaid = p; on.event("off", p); }
+    }
+
+    /** the train itself said which station is next: it is leaving the one before */
+    void heard(String p) {
+        if (done) return;
+        int k = cur().find(p, ride.idx + 1);
+        if (k == 0) return;
+        if (k > 0) {
+            if (k - 1 == ride.idx) { on.event("heard", cur().st[k]); return; }
+            boolean m = moving();
+            soon = near = false;
+            arrived = false;
+            ride.fix(k - 1, m);
+            begun = true;
+            if (!m) stopAt = at;
+            on.event("fixed", cur().st[ride.idx]);
+            return;
+        }
+        for (int l = leg + 1; l < legs.length; l++) {
+            int j = legs[l].find(p, 1);
+            if (j < 1) continue;
+            change(l, j - 1, moving());
+            on.event("fixed", cur().st[ride.idx]);
+            return;
+        }
+        if (!p.equals(offSaid)) { offSaid = p; on.event("wrong", p); }
     }
 }

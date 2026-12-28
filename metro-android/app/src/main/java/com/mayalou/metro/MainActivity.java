@@ -91,9 +91,16 @@ public final class MainActivity extends Activity implements Sense.On {
     @Override public void onBackPressed() { web.evaluateJavascript("!!(window.__back&&__back())", r -> { if (!"true".equals(r)) moveTaskToBack(true); }); }
 
     @Override public void onRequestPermissionsResult(int code, String[] p, int[] g) {
+        if (code == 3) { setEar(Ear.allowed(this)); return; }
         if (code != 1) return;
         tell("{\"t\":\"perm\"}");
         find();
+    }
+
+    private void setEar(boolean on) {
+        store.p.edit().putBoolean("ear", on).apply();
+        if (TripService.now != null) TripService.now.ear(on);
+        tell("{\"t\":\"ear\"}");
     }
 
     // ---- which station is this
@@ -211,6 +218,18 @@ public final class MainActivity extends Activity implements Sense.On {
         @JavascriptInterface public void stop() { runOnUiThread(() -> { if (TripService.now != null) startService(new Intent(MainActivity.this, TripService.class).setAction(TripService.STOP)); web.postDelayed(() -> { radio = store.radio(); find(); }, 800); }); }
         @JavascriptInterface public void fix(int leg, int idx) { runOnUiThread(() -> { if (TripService.now != null) TripService.now.fix(leg, idx); }); }
         @JavascriptInterface public void leg(int leg) { runOnUiThread(() -> { if (TripService.now != null) TripService.now.board(leg); }); }
+        /** listening to the train: is it on, and how many stations are known by ear */
+        @JavascriptInterface public String ear() {
+            try { return new JSONObject().put("on", store.ear() && Ear.allowed(MainActivity.this)).put("n", store.p.getInt("voices", 0)).toString(); } catch (JSONException e) { return "{}"; }
+        }
+        @JavascriptInterface public void listen(boolean on) {
+            runOnUiThread(() -> {
+                if (!on || Ear.allowed(MainActivity.this)) { setEar(on); return; }
+                if (store.p.getBoolean("askedEar", false) && !shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)) { startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", getPackageName(), null))); return; }
+                store.p.edit().putBoolean("askedEar", true).apply();
+                requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 3);
+            });
+        }
         @JavascriptInterface public String state() { return TripService.state; }
         @JavascriptInterface public void share() {
             runOnUiThread(() -> {
